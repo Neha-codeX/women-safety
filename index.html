@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VioSafe - Your Safety, Our Priority</title>
+  
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#6C63FF',
+            secondary: '#FF6584',
+            accent: '#00CFFF',
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
+  
+  <!-- Leaflet CSS for maps -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Import Maps for React and Libraries -->
+  <script type="importmap">
+  {
+    "imports": {
+      "react": "https://esm.sh/react@18.2.0",
+      "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+      "framer-motion": "https://esm.sh/framer-motion@10.16.4?deps=react@18.2.0,react-dom@18.2.0",
+      "lucide-react": "https://esm.sh/lucide-react@0.294.0?deps=react@18.2.0",
+      "three": "https://esm.sh/three@0.158.0",
+      "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.15.11?deps=three@0.158.0,react@18.2.0,react-dom@18.2.0",
+      "@react-three/drei": "https://esm.sh/@react-three/drei@9.89.0?deps=three@0.158.0,react@18.2.0,@react-three/fiber@8.15.11,react-dom@18.2.0",
+      "recharts": "https://esm.sh/recharts@2.10.3?deps=react@18.2.0,react-dom@18.2.0",
+      "react-leaflet": "https://esm.sh/react-leaflet@4.2.1?deps=react@18.2.0,react-dom@18.2.0,leaflet@1.9.4",
+      "leaflet": "https://esm.sh/leaflet@1.9.4"
+    }
+  }
+  </script>
+
+  <!-- Babel Standalone for compiling JSX in the browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    body { 
+      background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+      min-height: 100vh; 
+      color: white; 
+      margin: 0; 
+      padding: 0; 
+      overflow-x: hidden;
+      font-family: 'Inter', sans-serif;
+    }
+    
+    .glass { 
+      background: rgba(20, 20, 35, 0.4); 
+      backdrop-filter: blur(12px); 
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08); 
+      border-radius: 20px; 
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+    }
+    
+    .glow-text { 
+      text-shadow: 0 0 20px rgba(108, 99, 255, 0.6), 0 0 40px rgba(108, 99, 255, 0.4); 
+    }
+    
+    .glow-box {
+      box-shadow: 0 0 20px rgba(108, 99, 255, 0.3), inset 0 0 15px rgba(108, 99, 255, 0.2);
+    }
+
+    .pulse-animation {
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 101, 132, 0.7); }
+      70% { transform: scale(1.05); box-shadow: 0 0 0 15px rgba(255, 101, 132, 0); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 101, 132, 0); }
+    }
+
+    #root { 
+      display: flex; 
+      flex-direction: column; 
+      min-height: 100vh; 
+      position: relative;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #0f0c29; }
+    ::-webkit-scrollbar-thumb { background: #6C63FF; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #FF6584; }
+
+    .chart-container .recharts-surface {
+      overflow: visible;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Background Canvas will be injected here if needed, or managed by React -->
+  <div id="root"></div>
+
+  <!-- Inline Main Application Script to avoid CORS issues when opening file:// -->
+  <script type="text/babel" data-type="module">
+    import React, { useState, useEffect, useRef } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
+    import { Canvas, useFrame } from '@react-three/fiber';
+    import { OrbitControls, Sphere, MeshDistortMaterial, Float, Stars, Text3D, Center } from '@react-three/drei';
+    import * as THREE from 'three';
+    import { Shield, MapPin, AlertTriangle, Phone, Share2, Activity, Bell, FileText, Home, ArrowRight, Eye, Users } from 'lucide-react';
+    import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
+    import { MapContainer, TileLayer, Marker, Popup, CircleMarker } from 'react-leaflet';
+
+    // --- MAIN APP CODE INLINED ---
+    const MOCK_CRIME_DATA = [
+      { time: '12 AM', incidents: 12 },
+      { time: '4 AM', incidents: 5 },
+      { time: '8 AM', incidents: 20 },
+      { time: '12 PM', incidents: 45 },
+      { time: '4 PM', incidents: 60 },
+      { time: '8 PM', incidents: 85 },
+      { time: '11 PM', incidents: 30 },
+    ];
+
+    const MOCK_ALERTS = [
+      { id: 1, type: 'Suspicious Activity', location: 'Downtown Metro Station', time: '10 mins ago', severity: 'medium' },
+      { id: 2, type: 'Verified Harassment', location: 'Central Park West', time: '25 mins ago', severity: 'high' },
+      { id: 3, type: 'Poor Lighting Area', location: '5th Avenue Alley', time: '1 hour ago', severity: 'low' },
+    ];
+
+    function AnimatedSphere() {
+      const meshRef = useRef();
+      useFrame((state) => {
+        if (meshRef.current) {
+          meshRef.current.rotation.x = state.clock.getElapsedTime() * 0.2;
+          meshRef.current.rotation.y = state.clock.getElapsedTime() * 0.3;
+        }
+      });
+      return (
+        <Float speed={2} rotationIntensity={1} floatIntensity={2}>
+          <mesh ref={meshRef}>
+            <sphereGeometry args={[2, 64, 64]} />
+            <MeshDistortMaterial
+              color="#6C63FF"
+              distort={0.4}
+              speed={2}
+              roughness={0.2}
+              metalness={0.8}
+              wireframe={true}
+            />
+          </mesh>
+          <mesh>
+            <sphereGeometry args={[1.2, 32, 32]} />
+            <meshStandardMaterial color="#00CFFF" emissive="#00CFFF" emissiveIntensity={2} toneMapped={false} />
+          </mesh>
+        </Float>
+      );
+    }
+
+    function Scene3D() {
+      return (
+        <div className="absolute inset-0 z-0 opacity-80 pointer-events-none">
+          <Canvas camera={{ position: [0, 0, 8], fov: 45 }}>
+            <ambientLight intensity={0.5} />
+            <directionalLight position={[10, 10, 5]} intensity={1} color="#FF6584" />
+            <pointLight position={[-10, -10, -10]} intensity={1} color="#00CFFF" />
+            <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
+            <AnimatedSphere />
+            <OrbitControls enableZoom={false} enablePan={false} autoRotate autoRotateSpeed={0.5} />
+          </Canvas>
+        </div>
+      );
+    }
+
+    const GlassCard = ({ children, className = '' }) => (
+      <motion.div 
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: "-50px" }}
+        transition={{ duration: 0.6, ease: "easeOut" }}
+        className={`glass p-6 ${className}`}
+      >
+        {children}
+      </motion.div>
+    );
+
+    const Navbar = () => {
+      const [scrolled, setScrolled] = useState(false);
+      useEffect(() => {
+        const handleScroll = () => setScrolled(window.scrollY > 50);
+        window.addEventListener('scroll', handleScroll);
+        return () => window.removeEventListener('scroll', handleScroll);
+      }, []);
+      return (
+        <nav className={`fixed top-0 w-full z-50 transition-all duration-300 ${scrolled ? 'glass border-b border-white/10 shadow-lg' : 'bg-transparent'}`}>
+          <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+            <div className="flex items-center gap-2 text-2xl font-bold glow-text">
+              <Shield className="text-primary" size={32} />
+              <span>Vio<span className="text-secondary">Safe</span></span>
+            </div>
+            <div className="hidden md:flex gap-8 text-sm font-medium">
+              <a href="#home" className="hover:text-primary transition-colors">Home</a>
+              <a href="#map" className="hover:text-primary transition-colors">Map</a>
+              <a href="#stats" className="hover:text-primary transition-colors">Insights</a>
+              <a href="#community" className="hover:text-primary transition-colors">Community</a>
+            </div>
+            <button className="bg-primary hover:bg-opacity-80 text-white px-6 py-2 rounded-full font-semibold transition-all shadow-[0_0_15px_rgba(108,99,255,0.5)]">
+              Join Us
+            </button>
+          </div>
+        </nav>
+      );
+    };
+
+    const EmergencyModal = ({ isOpen, onClose }) => {
+      if (!isOpen) return null;
+      return (
+        <AnimatePresence>
+          <motion.div 
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }} 
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm px-4"
+          >
+            <motion.div 
+              initial={{ scale: 0.9, y: 20 }} 
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="glass border-red-500/30 p-8 max-w-md w-full relative overflow-hidden text-center"
+            >
+              <div className="absolute inset-0 bg-red-500/10 pulse-animation pointer-events-none rounded-2xl"></div>
+              <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white">✕</button>
+              <div className="mx-auto w-24 h-24 bg-red-500/20 rounded-full flex items-center justify-center mb-6 pulse-animation">
+                <AlertTriangle size={48} className="text-red-500" />
+              </div>
+              <h2 className="text-3xl font-bold mb-2 text-white">Emergency Mode Activated</h2>
+              <p className="text-gray-300 mb-8">Your location is being tracked. Help is on the way. Do not close this window.</p>
+              <div className="space-y-4">
+                <button className="w-full bg-red-600 hover:bg-red-700 text-white py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-3 transition-colors shadow-[0_0_20px_rgba(220,38,38,0.5)]">
+                  <Phone size={24} /> Call Local Police (100)
+                </button>
+                <button className="w-full bg-white/10 hover:bg-white/20 text-white py-4 rounded-xl font-semibold flex items-center justify-center gap-3 transition-colors">
+                  <Share2 size={24} /> Share Live Location
+                </button>
+                <button className="w-full bg-white/10 hover:bg-white/20 text-white py-4 rounded-xl font-semibold flex items-center justify-center gap-3 transition-colors">
+                  <Bell size={24} /> Alert Nearby Users
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        </AnimatePresence>
+      );
+    };
+
+    const Hero = () => (
+      <section id="home" className="relative h-[85vh] flex items-center justify-center overflow-hidden pt-20">
+        <Scene3D />
+        <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-2 gap-12 items-center relative z-10 w-full">
+          <motion.div 
+            initial={{ opacity: 0, x: -50 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.8 }}
+            className="space-y-8"
+          >
+            <div className="inline-block px-4 py-2 rounded-full glass border-primary/30 text-primary text-sm font-bold tracking-wider uppercase">
+              AI-POWERED SAFETY PLATFORM
+            </div>
+            <h1 className="text-6xl md:text-7xl font-black leading-tight">
+              Your Safety, <br />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary glow-text">Our Priority</span>
+            </h1>
+            <p className="text-xl text-gray-300 max-w-lg leading-relaxed font-light">
+              Real-time insights. Instant emergency help. A community dedicated to creating safer spaces for women everywhere.
+            </p>
+            <div className="flex flex-wrap gap-4 pt-4">
+              <button className="bg-gradient-to-r from-primary to-secondary px-8 py-4 rounded-full font-bold text-lg hover:shadow-[0_0_25px_rgba(108,99,255,0.6)] transition-all flex items-center gap-2">
+                Explore Safety Map <ArrowRight size={20} />
+              </button>
+              <button className="glass px-8 py-4 rounded-full font-bold text-lg hover:bg-white/10 transition-all flex items-center gap-2">
+                <AlertTriangle size={20} className="text-secondary" /> Report Incident
+              </button>
+            </div>
+          </motion.div>
+          
+          <div className="hidden md:flex relative justify-center items-center h-[500px]">
+            <motion.div 
+              animate={{ y: [0, -15, 0] }} 
+              transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+              className="absolute top-10 -left-10 z-20"
+            >
+              <div className="glass p-4 rounded-2xl flex items-center gap-4 bg-black/50 border border-green-500/30">
+                <div className="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400">
+                  <Shield size={24} />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400">Current Zone Status</p>
+                  <p className="font-bold text-lg text-green-400">Highly Safe - 94%</p>
+                </div>
+              </div>
+            </motion.div>
+
+            <motion.div 
+              animate={{ y: [0, 20, 0] }} 
+              transition={{ duration: 5, repeat: Infinity, ease: "easeInOut", delay: 1 }}
+              className="absolute bottom-10 -right-10 z-20"
+            >
+              <div className="glass p-4 rounded-2xl flex items-center gap-4 bg-black/50 border border-secondary/30">
+                <div className="w-12 h-12 rounded-full bg-secondary/20 flex items-center justify-center text-secondary">
+                  <Activity size={24} />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400">Live AI Monitoring</p>
+                  <p className="font-bold text-lg text-white">Active & Tracking</p>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        </div>
+      </section>
+    );
+
+    const MapSection = () => (
+      <section id="map" className="py-24 relative z-10 w-full overflow-hidden">
+        <div className="max-w-7xl mx-auto px-6 mb-12 text-center">
+          <h2 className="text-4xl md:text-5xl font-black mb-4">Live <span className="text-primary glow-text">Safety Map</span></h2>
+          <p className="text-gray-400 text-lg max-w-2xl mx-auto font-light">Navigate your city with real-time safety scores powered by community reports and AI analytics.</p>
+        </div>
+        <div className="max-w-7xl mx-auto px-6">
+          <GlassCard className="p-2 h-[600px] rounded-[2rem] overflow-hidden relative border-primary/20 glow-box relative z-20">
+            <div className="w-full h-full rounded-2xl overflow-hidden relative" style={{ isolation: 'isolate' }}>
+              <MapContainer center={[28.6139, 77.2090]} zoom={12} style={{ height: '100%', width: '100%', background: '#0a0a0a' }}>
+                <TileLayer
+                  url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                />
+                <CircleMarker center={[28.6139, 77.2090]} radius={30} pathOptions={{ color: '#6C63FF', fillColor: '#6C63FF', fillOpacity: 0.4 }}>
+                  <Popup className="glass-popup text-black font-sans">
+                    <strong>Connaught Place</strong><br/>Safety Score: 85/100
+                  </Popup>
+                </CircleMarker>
+                <CircleMarker center={[28.5562, 77.1000]} radius={20} pathOptions={{ color: '#FF6584', fillColor: '#FF6584', fillOpacity: 0.4 }}>
+                  <Popup className="glass-popup text-black font-sans">
+                    <strong>IGI Airport Road</strong><br/>Medium Risk - Recent Incident Reported
+                  </Popup>
+                </CircleMarker>
+              </MapContainer>
+              <div className="absolute top-6 left-6 z-[1000] glass p-5 rounded-xl bg-black/80 pointer-events-none">
+                <h3 className="font-bold mb-3 text-lg">Legend</h3>
+                <div className="flex items-center gap-3 mb-2"><div className="w-4 h-4 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.6)]"></div> <span className="text-sm font-medium">Safe Zone</span></div>
+                <div className="flex items-center gap-3 mb-2"><div className="w-4 h-4 rounded-full bg-yellow-500 shadow-[0_0_10px_rgba(234,179,8,0.6)]"></div> <span className="text-sm font-medium">Caution</span></div>
+                <div className="flex items-center gap-3"><div className="w-4 h-4 rounded-full bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.6)]"></div> <span className="text-sm font-medium">High Risk</span></div>
+              </div>
+            </div>
+          </GlassCard>
+        </div>
+      </section>
+    );
+
+    const StatsSection = () => (
+      <section id="stats" className="py-24 relative z-10 bg-black/30 border-y border-white/5">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-4xl md:text-5xl font-black mb-4">Data-Driven <span className="text-secondary glow-text">Insights</span></h2>
+            <p className="text-gray-400 text-lg font-light">Visualizing trends to help authorities and citizens make informed decisions.</p>
+          </div>
+          <div className="grid md:grid-cols-2 gap-8">
+            <GlassCard className="h-[400px] flex flex-col pt-8">
+              <h3 className="text-2xl font-bold mb-6 flex items-center gap-3"><Activity className="text-primary"/> Incidents Over Time</h3>
+              <div className="flex-1 w-full chart-container">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={MOCK_CRIME_DATA} margin={{ top: 10, right: 30, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="colorIncidents" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#6C63FF" stopOpacity={0.8}/>
+                        <stop offset="95%" stopColor="#6C63FF" stopOpacity={0}/>
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#2d2d2d" vertical={false} />
+                    <XAxis dataKey="time" stroke="#888" tick={{ fill: '#888', fontSize: 12 }} />
+                    <YAxis stroke="#888" tick={{ fill: '#888', fontSize: 12 }} />
+                    <Tooltip contentStyle={{ backgroundColor: 'rgba(15,12,41,0.95)', border: '1px solid rgba(108,99,255,0.4)', borderRadius: '12px' }} />
+                    <Area type="monotone" dataKey="incidents" stroke="#6C63FF" strokeWidth={4} fillOpacity={1} fill="url(#colorIncidents)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </GlassCard>
+            <GlassCard className="h-[400px] flex flex-col pt-8">
+              <h3 className="text-2xl font-bold mb-8 flex items-center gap-3"><MapPin className="text-secondary"/> Highest Risk Zones</h3>
+              <div className="flex-1 w-full flex flex-col justify-center gap-6">
+                 {['North District', 'Industrial Estate', 'Outer Ring Road'].map((zone, i) => (
+                   <div key={i}>
+                     <div className="flex justify-between text-base mb-2 font-medium">
+                       <span>{zone}</span>
+                       <span className={i === 0 ? "text-red-400" : "text-secondary"}>{85 - i * 15}% Risk Factor</span>
+                     </div>
+                     <div className="w-full bg-white/10 rounded-full h-4 overflow-hidden shadow-inner">
+                       <motion.div 
+                         initial={{ width: 0 }}
+                         whileInView={{ width: `${85 - i * 15}%` }}
+                         transition={{ duration: 1.5, delay: i * 0.2, ease: "easeOut" }}
+                         className="bg-gradient-to-r from-secondary to-red-500 h-full relative" 
+                       >
+                         <div className="absolute inset-0 bg-white/20 w-1/2 -skew-x-12 translate-x-[200%] animate-[shimmer_2s_infinite]"></div>
+                       </motion.div>
+                     </div>
+                   </div>
+                 ))}
+              </div>
+            </GlassCard>
+          </div>
+        </div>
+      </section>
+    );
+
+    const ReportAndCommunity = () => (
+      <section id="community" className="py-24 relative z-10">
+        <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-5 gap-12">
+          {/* Report Form */}
+          <div className="lg:col-span-2">
+            <GlassCard className="border-secondary/30 relative overflow-hidden shadow-[0_10px_40px_rgba(255,101,132,0.15)]">
+              <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-primary to-secondary"></div>
+              <h2 className="text-3xl font-black mb-8 flex items-center gap-3">
+                <FileText className="text-secondary" /> Report Incident
+              </h2>
+              <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); alert("Report Submitted Securely."); }}>
+                <div>
+                  <label className="block text-sm text-gray-400 mb-1.5 font-medium">Location</label>
+                  <div className="relative">
+                    <MapPin size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+                    <input type="text" placeholder="Use current location or type..." className="w-full bg-black/50 border border-white/10 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-primary transition-colors focus:ring-1 focus:ring-primary shadow-inner" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-400 mb-1.5 font-medium">Incident Type</label>
+                  <select className="w-full bg-black/50 border border-white/10 rounded-xl py-4 px-4 text-white focus:outline-none focus:border-primary transition-colors appearance-none shadow-inner">
+                    <option className="bg-gray-900">Harassment</option>
+                    <option className="bg-gray-900">Feeling Unsafe</option>
+                    <option className="bg-gray-900">Poor Lighting/Infrastructure</option>
+                    <option className="bg-gray-900">Medical Emergency</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-400 mb-1.5 font-medium">Details (Optional)</label>
+                  <textarea rows="4" placeholder="Describe the situation..." className="w-full bg-black/50 border border-white/10 rounded-xl py-4 px-4 text-white focus:outline-none focus:border-primary transition-colors resize-none shadow-inner"></textarea>
+                </div>
+                <button type="submit" className="w-full bg-gradient-to-r from-secondary to-pink-500 hover:from-pink-500 hover:to-secondary text-white py-4 rounded-xl font-bold text-lg transition-all shadow-[0_0_20px_rgba(255,101,132,0.4)] mt-6">
+                  Submit Report Anonymously
+                </button>
+              </form>
+            </GlassCard>
+          </div>
+
+          {/* Community Feed */}
+          <div className="lg:col-span-3">
+            <h2 className="text-3xl font-black mb-8 flex items-center gap-3">
+              <Users className="text-primary glow-text" /> Live Community Alerts
+            </h2>
+            <div className="space-y-5">
+              {MOCK_ALERTS.map((alert, i) => (
+                <GlassCard key={alert.id} className={`flex items-start gap-5 p-6 transition-transform hover:-translate-y-1 duration-300 ${alert.severity === 'high' ? 'border-red-500/40 bg-red-900/10' : 'border-white/5'}`}>
+                  <div className={`p-4 rounded-full ${alert.severity === 'high' ? 'bg-red-500/20 text-red-500 shadow-[0_0_15px_rgba(239,68,68,0.3)]' : 'bg-primary/20 text-primary shadow-[0_0_15px_rgba(108,99,255,0.3)]'}`}>
+                    {alert.severity === 'high' ? <AlertTriangle size={28} /> : <Eye size={28} />}
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex justify-between items-start mb-2">
+                      <h4 className="font-bold text-xl">{alert.type}</h4>
+                      <span className="text-xs font-semibold text-gray-300 bg-white/10 px-3 py-1.5 rounded-full">{alert.time}</span>
+                    </div>
+                    <p className="text-gray-300 flex items-center gap-2 text-sm font-medium mb-3"><MapPin size={16}/> {alert.location}</p>
+                    <div className="flex gap-4 border-t border-white/10 pt-3">
+                      <button className="text-sm font-medium text-gray-400 hover:text-white transition-colors flex gap-2"><Shield size={16}/> Verify (12)</button>
+                      <button className="text-sm font-medium text-gray-400 hover:text-white transition-colors flex gap-2"><FileText size={16}/> Comment</button>
+                    </div>
+                  </div>
+                </GlassCard>
+              ))}
+              <button className="w-full py-5 rounded-2xl border border-primary/30 text-primary font-bold hover:bg-primary/10 transition-colors mt-4">Load More Alerts ...</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+
+    const App = () => {
+      const [emergencyOpen, setEmergencyOpen] = useState(false);
+      const { scrollYProgress } = useScroll();
+
+      return (
+        <div className="relative">
+          <motion.div 
+            className="fixed top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-primary via-secondary to-accent z-[100] origin-left"
+            style={{ scaleX: scrollYProgress }}
+          />
+          <Navbar />
+          <main>
+            <Hero />
+            <MapSection />
+            <StatsSection />
+            <ReportAndCommunity />
+          </main>
+          
+          <motion.button 
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            onClick={() => setEmergencyOpen(true)}
+            className="fixed bottom-10 right-10 z-[90] w-24 h-24 bg-red-600 rounded-full flex items-center justify-center shadow-[0_0_40px_rgba(220,38,38,0.6)] pulse-animation border-4 border-red-400/30"
+          >
+            <span className="font-black text-white text-2xl tracking-wider">SOS</span>
+          </motion.button>
+
+          <EmergencyModal isOpen={emergencyOpen} onClose={() => setEmergencyOpen(false)} />
+
+          <footer className="bg-black/60 border-t border-white/10 py-16 relative z-10 backdrop-blur-md">
+            <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-3 gap-8 text-gray-400">
+              <div>
+                <div className="flex items-center gap-2 mb-4 text-2xl font-bold glow-text">
+                  <Shield className="text-primary" size={28} />
+                  <span className="text-white">Vio<span className="text-secondary">Safe</span></span>
+                </div>
+                <p className="font-light max-w-sm">Together, we create safer spaces. Empowering communities through real-time data and instant support.</p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <h4 className="text-white font-bold mb-2">Quick Links</h4>
+                <a href="#map" className="hover:text-primary transition-colors">Safety Map</a>
+                <a href="#stats" className="hover:text-primary transition-colors">Risk Analytics</a>
+                <a href="#community" className="hover:text-primary transition-colors">Community Connect</a>
+              </div>
+              <div className="flex flex-col gap-2">
+                <h4 className="text-white font-bold mb-2">Trust & Safety</h4>
+                <div className="flex items-center gap-2 text-green-400 font-medium">
+                  <Shield size={16} /> Verified Data Sources
+                </div>
+                <div className="flex items-center gap-2 text-blue-400 font-medium">
+                  <Users size={16} /> NGO Partnered
+                </div>
+              </div>
+            </div>
+            <div className="max-w-7xl mx-auto px-6 mt-12 pt-8 border-t border-white/10 text-center text-sm font-light">
+              © 2026 VioSafe Initiative. All rights reserved.
+            </div>
+          </footer>
+        </div>
+      );
+    };
+
+    const initGlowCursor = () => {
+      const cursor = document.createElement('div');
+      cursor.style.width = '400px';
+      cursor.style.height = '400px';
+      cursor.style.background = 'radial-gradient(circle, rgba(108,99,255,0.12) 0%, rgba(0,0,0,0) 70%)';
+      cursor.style.position = 'fixed';
+      cursor.style.top = '0';
+      cursor.style.left = '0';
+      cursor.style.borderRadius = '50%';
+      cursor.style.pointerEvents = 'none';
+      cursor.style.transform = 'translate(-50%, -50%)';
+      cursor.style.zIndex = '9999';
+      cursor.style.transition = 'top 0.1s, left 0.1s';
+      document.body.appendChild(cursor);
+
+      window.addEventListener('mousemove', (e) => {
+        cursor.style.left = `${e.clientX}px`;
+        cursor.style.top = `${e.clientY}px`;
+      });
+    };
+
+    initGlowCursor();
+    const rootElement = document.getElementById('root');
+    const root = createRoot(rootElement);
+    root.render(<App />);
+
+    // Custom CSS for shimmer animation
+    const style = document.createElement('style');
+    style.textContent = `
+      @keyframes shimmer {
+        100% { transform: translateX(100%); }
+      }
+    `;
+    document.head.appendChild(style);
+  </script>
+</body>
+</html>
